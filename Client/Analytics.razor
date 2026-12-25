@@ -1,0 +1,27 @@
+@{
+ System.Globalization.CultureInfo.CurrentCulture=System.Globalization.CultureInfo.InvariantCulture;
+ var series=Items.GroupBy(e=>new DateOnly(e.Day.Year,e.Day.Month,1)).OrderBy(g=>g.Key).Select(g=>(Day:g.Key,T:Totals.Count(g))).ToList();
+ var max=Math.Max(1,series.Select(x=>x.T.Visits).DefaultIfEmpty().Max());
+ var counts=Areas.Select(a=>Items.Count(e=>e.Area==a)).ToArray();
+ int total=0;
+ var gradient=Items.Count==0?"var(--line)":"conic-gradient("+string.Join(",",counts.Select((n,i)=>$"{App.Colors[i]} {total*100.0/Items.Count:F3}% {(total+=n)*100.0/Items.Count:F3}%"))+")";
+}
+<section class="split">
+ <div class="panel"><h2>Динамика участия</h2>
+ <div class="row legend"><small><i></i>Посещения</small><small><i></i>Охват</small></div>
+ <div class="chart">
+ @if(series.Count==0){<p>За период нет данных</p>}
+ @foreach(var x in series){
+ <div class="pair">
+ <div style="height:@(x.T.Visits*100/max)%"><b>@x.T.Visits</b></div><div style="height:@(x.T.Reach*100/max)%"><b>@x.T.Reach</b></div>
+ <small>@x.Day.ToString("MM.yy")</small>
+ </div>}
+ </div></div>
+ <div class="panel"><h2>По направлениям</h2><div class="distribution">
+ <div class="ring" style="background:@gradient"><div><strong>@Items.Count</strong><small>событий</small></div></div>
+ <div class="grow">
+ @for(int i=0;i<Areas.Length;i++){
+ <div class="row"><i style="background:@App.Colors[i]"></i><span class="grow">@Areas[i]</span><b>@counts[i]</b></div>
+ }</div></div></div>
+</section>
+@code{[Parameter] public List<Activity> Items {get;set;}=[];}

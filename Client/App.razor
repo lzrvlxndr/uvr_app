@@ -1,0 +1,163 @@
+<div class="shell @(dark?"dark":"")">
+@if(user==null){
+ <main class="login">
+ <form class="panel" @onsubmit="SignIn" @onsubmit:preventDefault>
+ <div class="brand"><b>У</b> УВР</div>
+ <h1>Вход в систему</h1><p>Учёт внеучебной работы</p>
+ <label>Логин<input required autocomplete="username" @bind="login" placeholder="Логин сотрудника или студента"/></label>
+ <label>Пароль<input required type="password" autocomplete="current-password" @bind="password"/></label>
+ @if(error!=""){<p class="err">@error</p>}
+ <button class="primary" disabled="@(!ready||busy)">@(busy?"Проверяем…":"Войти")</button>
+ <small>Демонстрационная база · Данные на устройстве</small>
+ </form></main>
+}else{
+ var list=Selection;
+ var stats=Totals.Count(list);
+ var active=filter.Search!=""||filter.From!=null||filter.Until!=null||filter.Area!=""||filter.Kind!=""||filter.Scope!="";
+ <aside>
+ <div class="brand"><b>У</b> УВР</div>
+ <small>Рабочее пространство</small>
+ <nav>@for(int k=0;k<pages.Length;k++){
+ int i=k;
+ if(Student&&i==3)continue;
+ <button class="@(page==i?"on":"")" @onclick="()=>Go(i)"><Icon N="i"/>@pages[i]</button>
+ }</nav>
+ <footer><button @onclick="Theme"><Icon N="6"/>@(dark?"Светлая":"Тёмная") тема</button>
+ <div class="row"><b class="avatar">@user.Name[0]</b><div class="grow">@user.Name<small>@Label(user.Role)</small></div>
+ <button title="Выйти" @onclick="Logout"><Icon N="7"/></button></div></footer>
+ </aside>
+ <main class="work">
+ <header><div><h1>@pages[page]</h1><small>Воспитательная и внеучебная работа</small></div>
+ @if(page<5){
+ <div class="row">
+ <button class="@(active?"on":"")" @onclick="()=>filters=!filters"><Icon N="5"/>Фильтры@(active?" •":"")</button>
+ @if(!Student && page<3){<button class="primary" @onclick="()=>Edit()"><Icon N="8"/>Создать</button>}
+ @if(!Student && page==4){<button class="primary" disabled="@(!filter.Valid)" @onclick="()=>Download(false)"><Icon N="10"/>Скачать XLSX</button>}
+ </div>}
+ </header>
+ @if(page<5){
+ @if(filters||page==1||page==4){
+ <section class="panel controls">
+ <label>Поиск<input placeholder="Название или площадка" @bind="filter.Search" @bind:event="oninput"/></label>
+ <label>С<input type="date" @bind="filter.From"/></label><label>По<input type="date" @bind="filter.Until"/></label>
+ <label>Направление<select @bind="filter.Area"><option value="">Все</option>@foreach(var a in Areas){<option>@a</option>}</select></label>
+ <label>Тип<select @bind="filter.Kind"><option value="">Все</option>@foreach(var t in Types){<option>@t</option>}</select></label>
+ <label>Формат<select @bind="filter.Scope"><option value="">Все</option><option>Внутреннее</option><option>Внешнее</option></select></label>
+ <button @onclick="Reset">Сбросить</button>
+ </section>
+ }else if(active){<button @onclick="Reset">Сбросить фильтры ×</button>}
+ @if(!filter.Valid){<div class="err">Начальная дата позже конечной</div>}
+ }
+ @if(card==null){@Feedback}
+ @if(page==0||page==4){
+ <section class="metrics">
+ @foreach(var m in new[]{("Мероприятия",stats.Events,2,0),("Посещения",stats.Visits,4,1),("Уникальные участники",stats.Reach,3,2)}){
+ <div class="panel row"><div class="grow"><small>@m.Item1</small><strong>@m.Item2</strong></div><b style="color:@Colors[m.Item4]" class="tile"><Icon N="m.Item3"/></b></div>
+ }
+ </section>
+ }
+ @if(page==0){
+ <Analytics Items="list"/>
+ <section class="split">
+ <div class="panel"><div class="row"><h2 class="grow">Ближайшие события</h2><button class="link" @onclick="()=>Go(1)">Все →</button></div>
+ @Rows(list.Where(e=>e.Day>=Today).OrderBy(e=>e.Day).Take(4))</div>
+ <div class="panel">@Calendar(list,true)</div>
+ </section>
+ }
+ @if(page==1||page==4){
+ <section class="panel"><h2>Мероприятия · @list.Count</h2>@Rows(list)</section>
+ }
+ @if((page==3||page==4)&&!Student){
+ var groups=list.SelectMany(e=>e.People).GroupBy(p=>p.Id).OrderBy(g=>g.First().Name).ToList();
+ @if(page==3){
+ <section class="panel"><h2>Импорт участников</h2>
+ <p>Откройте карточку мероприятия и загрузите заполненный шаблон XLSX. Сохраните номера в текстовом формате.</p>
+ <div class="row"><button @onclick="()=>Download(true)">Скачать шаблон</button><button class="primary" @onclick="()=>Go(1)">К мероприятиям</button></div></section>}
+ <section class="panel"><h2>Участники · @groups.Count</h2>
+ @if(page==3){<input placeholder="ФИО, номер или группа" @bind="personSearch" @bind:event="oninput"/>}
+ @foreach(var g in groups){
+ var p=g.First();
+ if(page==3&&!($"{p.Name} {p.Id} {p.Group}").Contains(personSearch,StringComparison.OrdinalIgnoreCase))continue;
+ <details><summary>@p.Name · @p.Id · @p.Group <b> (@g.Count())</b></summary>
+ @Rows(list.Where(e=>e.People.Contains(p)))</details>
+ }
+ </section>}
+ @if(page==2){
+ <section class="panel">@Calendar(list,false)</section>
+ <section class="panel"><h2>@(picked.HasValue?Short(picked.Value):"События месяца")</h2>
+ @Rows(list.Where(e=>picked.HasValue?e.Day==picked:e.Day.Year==month.Year&&e.Day.Month==month.Month).OrderBy(e=>e.Day))</section>
+ }
+ @if(page==5){
+ <section class="panel"><h2>@user.Name · @Label(user.Role)</h2>
+ <p>Владелец управляет всеми событиями. Сотрудник создаёт свои мероприятия и редактирует назначенные. Студент видит календарь и общие показатели.</p>
+ <div class="row"><button @onclick="Theme">@(dark?"Светлая":"Тёмная") тема</button><button @onclick="Logout">Выйти</button></div></section>
+ <section class="panel"><h2>Справочники</h2><p>Направления</p>@string.Join(" · ",Areas)<p>Типы</p>@string.Join(" · ",Types)</section>
+ }
+ </main>
+ @if(card is Activity e){
+ <div class="shade"><article class="panel" role="dialog" aria-modal="true" @key="e.Id">
+ <div class="row"><h2 class="grow">@(editing?(creating?"Новое мероприятие":"Редактирование"):e.Title)</h2><button title="Закрыть" @onclick="Close"><Icon N="9"/></button></div>
+ @Feedback
+ @if(editing){
+ <form @onsubmit="Save" @onsubmit:preventDefault>
+ <label>Название<input required maxlength="120" @bind="e.Title"/></label>
+ <div class="fields">
+ <label>Дата<input required type="date" min="1900-01-01" max="2100-12-31" @bind="e.Day"/></label>
+ <label>Площадка<input required maxlength="100" @bind="e.Place"/></label>
+ <label>Тип<select @bind="e.Kind">@foreach(var t in Types){<option>@t</option>}</select></label>
+ <label>Направление<select @bind="e.Area">@foreach(var a in Areas){<option>@a</option>}</select></label>
+ <label>Администратор<select disabled="@(user.Role!=Role.Owner)" @bind="e.Manager" @bind:after="()=>{e.Helpers.Remove(e.Manager);}">@foreach(var a in Staff){<option value="@a.Login">@a.Name</option>}</select></label>
+ <label class="check"><input type="checkbox" @bind="e.External"/>Внешнее мероприятие</label>
+ </div>
+ <p>Соисполнители</p>
+ @foreach(var a in Staff.Where(a=>a.Login!=e.Manager)){
+ <label class="check"><input type="checkbox" disabled="@(!db.CanDelete(user,e))" checked="@e.Helpers.Contains(a.Login)" @onchange="v=>{if(v.Value is true)e.Helpers.Add(a.Login);else e.Helpers.Remove(a.Login);}"/>@a.Name</label>}
+ <button class="primary" disabled="@busy">Сохранить</button>
+ </form>
+ }else{
+ <p>@Short(e.Day) · @e.Place</p>
+ <p>@e.Area · @e.Kind · @(e.External?"Внешнее":"Внутреннее")</p>
+ <p>Администратор — @Name(e.Manager)</p>
+ @if(e.Helpers.Count>0){<p>Соисполнители — @string.Join(", ",e.Helpers.Select(Name))</p>}
+ @if(confirm){
+ <div class="err">Удалить мероприятие вместе со списком посещений?</div>
+ <div class="row"><button @onclick="()=>confirm=false">Отмена</button><button class="danger" disabled="@busy" @onclick="Delete">Да, удалить</button></div>
+ }else if(db.CanEdit(user,e)){
+ <div class="row"><button @onclick="()=>Edit(e)">Изменить</button>
+ @if(db.CanDelete(user,e)){<button class="danger" @onclick="()=>confirm=true">Удалить</button>}</div>
+ <hr/><div class="row"><label class="primary upload">Импорт XLSX<InputFile @key="fileVersion" OnChange="Import" accept=".xlsx" /></label><button @onclick="()=>Download(true)">Шаблон</button></div>
+ <p>Номер · ФИО · Группа. До 3000 строк и 2 МБ.</p>
+ }
+ <h3>Участники · @e.People.Count</h3>
+ @if(!Student){@foreach(var p in e.People){<div class="line">@p.Name <small>@p.Id · @p.Group</small></div>}}
+ }
+ </article></div>}
+}
+</div>
+@code{
+ RenderFragment Feedback=>@<div class="feedback">@if(error!=""){<div class="err">@error</div>}@if(notice!=""){<div class="ok">@notice</div>}</div>;
+ RenderFragment Rows(IEnumerable<Activity> events)=>@<div>
+ @if(!events.Any()){<p>Мероприятий нет</p>}
+ @foreach(var item in events){
+ <button class="event" @onclick="()=>Open(item)">
+ <b class="day" style="color:@Color(item.Area)">@item.Day.Day<small>@(Months[item.Day.Month-1][..3])</small></b>
+ <span class="grow">@item.Title<small>@item.Place · @Short(item.Day)</small></span>
+ <span class="tag" style="color:@Color(item.Area)">@item.Area</span>
+ <span class="row"><Icon N="3"/>@item.People.Count</span><span>›</span></button>
+ }
+ </div>;
+ RenderFragment Calendar(List<Activity> items,bool mini)=>@<div class="@(mini?"mini":"full")">
+ <div class="row"><h2 class="grow">@Months[month.Month-1] @month.Year</h2>
+ <button title="Назад" disabled="@(month.Year<=1900&&month.Month==1)" @onclick="()=>{month=month.AddMonths(-1);picked=null;}">‹</button>
+ <button title="Вперёд" disabled="@(month.Year>=2100&&month.Month==12)" @onclick="()=>{month=month.AddMonths(1);picked=null;}">›</button></div>
+ <div class="calendar">
+ @foreach(var s in new[]{"Пн","Вт","Ср","Чт","Пт","Сб","Вс"}){<small>@s</small>}
+ @for(int j=0;j<((int)month.DayOfWeek+6)%7;j++){<span></span>}
+ @for(int i=0;i<DateTime.DaysInMonth(month.Year,month.Month);i++){
+ var day=month.AddDays(i);
+ var hits=items.Where(a=>a.Day==day).ToList();
+ <button class="@(day==picked?"primary":day==Today?"on":"")" @onclick="()=>{if(mini)Go(2);picked=day;if(hits.Count==1)Open(hits[0]);}">@day.Day
+ @if(hits.Any()){<i style="background:@Color(hits[0].Area)"></i>@if(!mini){<span>@hits[0].Title @(hits.Count>1?"+"+(hits.Count-1):"")</span>}}</button>
+ }
+ </div></div>;
+}

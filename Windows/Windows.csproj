@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup>
+  <TargetFramework>net8.0-windows</TargetFramework>
+  <OutputType>WinExe</OutputType>
+  <AssemblyName>UVR</AssemblyName>
+  <EnableWindowsTargeting>true</EnableWindowsTargeting><UseWindowsForms>true</UseWindowsForms>
+  <ImplicitUsings>enable</ImplicitUsings>
+  <Nullable>enable</Nullable>
+ </PropertyGroup>
+ <ItemGroup><PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40"/><Content Include="../out/web/wwwroot/**/*" Exclude="../out/web/wwwroot/**/*.br;../out/web/wwwroot/**/*.gz" Link="wwwroot/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+ <Target Name="UseWinFormsOnly" BeforeTargets="ResolveAssemblyReferences"><ItemGroup><Reference Remove="@(Reference)" Condition="'%(Filename)'=='Microsoft.Web.WebView2.Wpf'" /></ItemGroup></Target>
+</Project>
